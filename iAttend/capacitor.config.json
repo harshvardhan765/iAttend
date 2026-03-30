@@ -1,0 +1,12 @@
+{
+  "appId": "com.iattend.app",
+  "appName": "iAttend",
+  "webDir": "frontend",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#0F0F0F"
+  }
+}

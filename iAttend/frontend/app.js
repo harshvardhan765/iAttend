@@ -211,6 +211,13 @@ function buildDashboard(data) {
 
   document.getElementById('tbName').textContent = s.name         || '—';
   document.getElementById('tbAdm').textContent  = s.admission_no || '—';
+  
+  if (s.name) {
+    const parts = s.name.split(' ').map(str => str.charAt(0).toUpperCase());
+    document.getElementById('tbNameShort').textContent = parts.slice(0, 2).join('');
+  } else {
+    document.getElementById('tbNameShort').textContent = '—';
+  }
 
   const circ  = 207.3;
   const color = colorForPct(p);

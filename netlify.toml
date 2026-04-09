@@ -1,0 +1,9 @@
+[build]
+  publish = "iAttend/frontend"
+  command = ""
+
+# Handle SPA routing (if any) and fallback to index.html
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

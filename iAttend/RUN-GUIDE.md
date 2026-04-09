@@ -23,14 +23,14 @@ I have built the backend so that it **automatically serves your frontend website
 If you are inside an editor like VSCode and want to run it through standard prompts instead of the batch file, simply do this:
 
 ### 1. Start the Unified Server
-Open your terminal and type these two commands:
+Open your terminal at the root `iAttend` directory (where this file is located) and type these commands:
 
 ```bash
-cd iAttend
 cd backend
 npm install
 npm start
 ```
+*(Note: If your terminal is already inside `backend`, just run `npm start`.)*
 
 ### 2. View the App
 Once the terminal says **`iAttend server running on http://localhost:3001`**, simply open your web browser and go to:

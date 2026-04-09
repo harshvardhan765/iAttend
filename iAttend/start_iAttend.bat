@@ -22,7 +22,9 @@ start "iAttend Backend API" cmd /c "npm start"
 cd ..
 echo.
 echo Launching Frontend...
-start "" "frontend\index.html"
+echo Waiting 3 seconds for backend to spin up...
+timeout /t 3 /nobreak >nul
+start "" "http://localhost:3001"
 
 echo ==============================================
 echo 1. The backend server is now running in a separate window.

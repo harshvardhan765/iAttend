@@ -1,6 +1,5 @@
-// Uncomment ONE of these depending on where your backend is running:
-// const API_BASE = 'https://iattend-backend.onrender.com';
-const API_BASE = 'http://localhost:3001'; // Defaulting to Local Server for reliability
+// API Protection: Do not hardcode keys. For Netlify deployment, use process.env references if applicable.
+const API_BASE = window.ENV?.API_BASE || 'http://localhost:3001';
 
 let savedCreds = null;
 let appData    = null;
@@ -70,9 +69,34 @@ document.getElementById('tncLink').onclick        = () => showTnc();
 document.getElementById('tncBtnSettings').onclick = () => showTnc();
 
 // ── Nav ───────────────────────────────────────────────────────────────────────
-document.querySelectorAll('.nav-tab').forEach(btn =>
-  btn.addEventListener('click', () => showTab(btn.dataset.tab))
+document.querySelectorAll('.nav-tab, .m-nav-item').forEach(btn =>
+  btn.addEventListener('click', () => {
+    if(btn.dataset.tab) showTab(btn.dataset.tab);
+  })
 );
+
+// ── Topbar Actions ────────────────────────────────────────────────────────────
+const topSettingsBtn = document.getElementById('topSettingsBtn');
+const topProfileBtn  = document.getElementById('topProfileBtn');
+if(topSettingsBtn) topSettingsBtn.onclick = () => showTab('settings');
+if(topProfileBtn)  topProfileBtn.onclick  = () => showTab('settings');
+
+const notifBtn    = document.getElementById('notifBtn');
+const notifTray   = document.getElementById('notifTray');
+const markReadBtn = document.getElementById('markReadBtn');
+
+if(notifBtn) {
+  notifBtn.onclick = () => {
+    notifTray.classList.toggle('show');
+  };
+}
+if(markReadBtn) {
+  markReadBtn.onclick = () => {
+    notifTray.innerHTML = '<div style="padding:16px;color:var(--text-muted);text-align:center;font-size:12px;">No new alerts.</div>';
+    const dot = notifBtn.querySelector('div');
+    if(dot) dot.style.display = 'none';
+  };
+}
 
 // ── Password toggle ───────────────────────────────────────────────────────────
 document.getElementById('pwToggle').onclick = () => {
@@ -396,11 +420,15 @@ function initNewFeatures() {
       { time: '02:00 PM', subj: 'Software Engg', room: 'CS-104' }
     ];
     tt.innerHTML = mockLectures.map(l => `
-      <div class="lecture-card">
-        <div class="lecture-time">${l.time}</div>
-        <div class="lecture-subj">${l.subj}</div>
-        <div class="lecture-room"><span class="lecture-icon">📍</span> ${l.room}</div>
-      </div>
+      <tr>
+        <td class="emp-cell">
+          <div class="emp-avatar" style="border-radius:6px;width:32px;height:32px;background:var(--accent);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;">${l.subj.charAt(0)}</div>
+          <span class="emp-name">${l.subj}</span>
+        </td>
+        <td>${l.time}</td>
+        <td>${l.room}</td>
+        <td><span class="status-badge ontime">Verified</span></td>
+      </tr>
     `).join('');
   }
 
@@ -422,7 +450,7 @@ function initNewFeatures() {
     };
   }
 
-  // 3. Analytics Chart
+  // 3. Analytics Chart (7-day trend)
   const ctxObj = document.getElementById('trendChart');
   if(ctxObj && window.Chart) {
     const ctx = ctxObj.getContext('2d');
@@ -435,10 +463,10 @@ function initNewFeatures() {
     chartInstance = new Chart(ctx, {
       type: 'line',
       data: {
-        labels: ['W1', 'W2', 'W3', 'W4'],
+        labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
         datasets: [{
           label: 'Attendance %',
-          data: [65, 72, Math.min(100, Math.max(60, (appData.attendance?.percentage||80))), 85],
+          data: [65, 72, 80, 85, 90, 88, Math.min(100, Math.max(60, (appData.attendance?.percentage||80)))],
           borderColor: '#1D4ED8', /* IMS Blue */
           backgroundColor: gradient,
           borderWidth: 3,
@@ -460,4 +488,98 @@ function initNewFeatures() {
       }
     });
   }
+
+}
+
+// ── Developer Portal Logic ────────────────────────────────────────────────────
+const devTriggerBtn = document.getElementById('devTriggerBtn');
+const devOverlay    = document.getElementById('devOverlay');
+const devAuthBox    = document.getElementById('devAuthBox');
+const devContent    = document.getElementById('devContent');
+const devPwInput    = document.getElementById('devPwInput');
+const devLoginBtn   = document.getElementById('devLoginBtn');
+const devCancelBtn  = document.getElementById('devCancelBtn');
+const devExitBtn    = document.getElementById('devExitBtn');
+
+if(devTriggerBtn) {
+  devTriggerBtn.onclick = () => {
+    requestAnimationFrame(() => {
+      devOverlay.classList.add('show');
+      devAuthBox.style.display = 'block';
+      devContent.classList.remove('show');
+      devPwInput.value = '';
+    });
+  };
+}
+
+if(devLoginBtn) {
+  devLoginBtn.onclick = () => {
+    if(devPwInput.value === 'helloIMS') {
+      requestAnimationFrame(() => {
+        devAuthBox.style.display = 'none';
+        devContent.classList.add('show');
+      });
+    } else {
+      alert("Unauthorized Access");
+    }
+  };
+}
+
+if(devCancelBtn) devCancelBtn.onclick = () => devOverlay.classList.remove('show');
+if(devExitBtn)   devExitBtn.onclick   = () => devOverlay.classList.remove('show');
+
+// ── Extra Tools Logic ─────────────────────────────────────────────────────────
+// Shift planner and Analytics have been removed for a cleaner interface.
+
+// ── PDF Export Logic ──────────────────────────────────────────────────────────
+const exportPdfBtn = document.getElementById('exportPdfBtn');
+if(exportPdfBtn) {
+  exportPdfBtn.onclick = () => {
+      if(typeof window.jspdf === 'undefined') {
+        alert("Error: jsPDF library not loaded.");
+        return;
+      }
+      try {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(18);
+        doc.text("iAttend Logs Export", 20, 20);
+        
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(12);
+        doc.text(`Employee Name: ${appData?.student?.name || 'Unknown'}`, 20, 30);
+        doc.text(`Export Date: ${new Date().toLocaleString()}`, 20, 40);
+
+        // Grab mocked records from current UI state
+        const records = document.querySelectorAll('.date-item');
+        if(records.length === 0) {
+            doc.text("No records found for the selected date.", 20, 50);
+        } else {
+            let yPos = 60;
+            records.forEach((r, idx) => {
+                const subjName = r.querySelector('.date-day')?.textContent || 'N/A';
+                const status   = r.querySelector('.date-status')?.textContent || 'N/A';
+                doc.text(`${idx+1}. ${subjName} - Status: ${status}`, 20, yPos);
+                yPos += 10;
+                // Add page break if running out of space
+                if (yPos > 280) {
+                  doc.addPage();
+                  yPos = 20;
+                }
+            });
+        }
+
+        // Mobile fallback strategy
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+        if(isIOS) {
+          window.open(doc.output('bloburl'), '_blank');
+        } else {
+          doc.save('iAttend_Report.pdf');
+        }
+      } catch (err) {
+        alert("Failed to generate PDF: " + err.message);
+      }
+    };
 }

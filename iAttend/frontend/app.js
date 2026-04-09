@@ -1,5 +1,5 @@
 // API Protection: Do not hardcode keys. For Netlify deployment, use process.env references if applicable.
-const API_BASE = window.ENV?.API_BASE || 'http://localhost:3001';
+const API_BASE = window.ENV?.API_BASE || 'https://iattend-backend.onrender.com';
 
 let savedCreds = null;
 let appData    = null;

@@ -12,7 +12,8 @@ app.use(express.static(path.join(__dirname, '../frontend')));
 
 // ── CORS ──────────────────────────────────────────────────────────────────────
 const ALLOWED_ORIGINS = [
-  'https:// attend-iq-weld.vercel.app/',
+  'https://iattends.netlify.app',
+  'https://iattends.netlify.app/',
   'http://localhost:5500',
   'http://127.0.0.1:5500',
   'http://localhost:3000',

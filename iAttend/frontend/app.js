@@ -1,8 +1,17 @@
 // API Protection: Do not hardcode keys. For Netlify deployment, use process.env references if applicable.
-const API_BASE = window.ENV?.API_BASE || 'https://iattend-backend.onrender.com';
+// If testing locally, fallback to localhost.
+const API_BASE = window.ENV?.API_BASE || (window.location.origin.includes('localhost') ? 'http://localhost:3001' : 'https://iattend-backend.onrender.com');
+
+const SUPABASE_URL = window.ENV?.SUPABASE_URL || 'YOUR_SUPABASE_URL';
+const SUPABASE_ANON_KEY = window.ENV?.SUPABASE_ANON_KEY || 'YOUR_SUPABASE_ANON_KEY';
+let supabase = null;
+if (window.supabase) {
+  supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+}
 
 let savedCreds = null;
 let appData    = null;
+let isCloudSynced = false;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function pct(p,t) { return t ? Math.round((p/t)*100) : 0; }
@@ -141,21 +150,25 @@ async function doLogin() {
       if (!resJson || !resJson.success) throw new Error(resJson?.error || 'Login failed.');
       data = resJson;
     } catch (err) {
-      if (err.message && err.message.includes('Invalid credentials')) {
-        throw err;
-      }
-      console.warn('[LOGIN] Backend unavailable or failed, using mock data.', err);
-      data = {
-        success: true,
-        student: { name: 'IMS Student (Offline Sync)', admission_no: admission_no.toUpperCase(), course: 'MCA', semester: 4, section: 'A' },
-        attendance: { total: 100, present: 78, absent: 22, percentage: 78, label: 'Simulated Data - IMS Ghaziabad' },
-        fetchedAt: Date.now()
-      };
+      throw new Error('Connection to backend failed. Make sure the Node server is running: ' + err.message);
     }
 
-
     savedCreds = { admission_no, password };
+    localStorage.setItem('iAttendSession', JSON.stringify(savedCreds));
     appData    = data;
+    
+    // Sync to Cloud DB
+    if (supabase && SUPABASE_URL !== 'YOUR_SUPABASE_URL') {
+      try {
+        const { error } = await supabase.from('attendance_logs').upsert({
+          admission_no: savedCreds.admission_no,
+          data: data,
+          updated_at: new Date().toISOString()
+        });
+        if (!error) isCloudSynced = true;
+      } catch (err) { console.warn("Supabase Sync Failed", err); }
+    }
+
     buildDashboard(data);
     showScreen('dashScreen');
 
@@ -170,6 +183,42 @@ async function doLogin() {
     setLoading(false);
   }
 }
+
+// ── Component Mount / Auto Fetch Logic ────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', async () => {
+  const sess = localStorage.getItem('iAttendSession');
+  if (sess) {
+    try {
+      savedCreds = JSON.parse(sess);
+      if (supabase && SUPABASE_URL !== 'YOUR_SUPABASE_URL') {
+        const { data, error } = await supabase
+          .from('attendance_logs')
+          .select('data')
+          .eq('admission_no', savedCreds.admission_no)
+          .single();
+          
+        if (data && data.data && !error) {
+           appData = data.data;
+           appData.isOffline = true; // Local load flag
+           isCloudSynced = true; // DB connected
+           buildDashboard(appData);
+           showScreen('dashScreen');
+           const today = new Date().toISOString().split('T')[0];
+           document.getElementById('dateFrom').value = today;
+           filterDates();
+        } else {
+           // Database missed, silently show login
+           showScreen('loginScreen');
+        }
+      } else {
+        // Without DB integration, simply use API directly
+        document.getElementById('admInput').value = savedCreds.admission_no;
+        document.getElementById('pwInput').value = savedCreds.password;
+        doLogin(); 
+      }
+    } catch(e) { console.warn(e); }
+  }
+});
 
 // ── Refresh ───────────────────────────────────────────────────────────────────
 async function doRefresh() {
@@ -190,15 +239,22 @@ async function doRefresh() {
       if (!res.ok) throw new Error('Network error');
       data = await res.json();
     } catch(err) {
-      data = {
-        success: true,
-        student: { name: 'IMS Student (Offline Sync)', admission_no: savedCreds.admission_no.toUpperCase(), course: 'MCA', semester: 4, section: 'A' },
-        attendance: { total: 100, present: 78, absent: 22, percentage: 78, label: 'Simulated Data - IMS Ghaziabad' },
-        fetchedAt: Date.now()
-      };
+      console.error('[REFRESH ERROR]', err.message);
+      throw new Error('Could not refresh data: Connection failed.');
     }
     if (data.success) {
       appData = data;
+      
+      // Update DB on Refresh (Sync)
+      if (supabase && SUPABASE_URL !== 'YOUR_SUPABASE_URL') {
+        const { error } = await supabase.from('attendance_logs').upsert({
+          admission_no: savedCreds.admission_no,
+          data: data,
+          updated_at: new Date().toISOString()
+        });
+        if (!error) isCloudSynced = true;
+      }
+
       buildDashboard(data);
       const today = new Date().toISOString().split('T')[0];
       document.getElementById('dateFrom').value = today;
@@ -219,6 +275,8 @@ document.getElementById('refreshBtnS').onclick = doRefresh;
 document.getElementById('logoutBtn').onclick = () => {
   savedCreds = null;
   appData    = null;
+  isCloudSynced = false;
+  localStorage.removeItem('iAttendSession');
   document.getElementById('admInput').value = '';
   document.getElementById('pwInput').value  = '';
   showScreen('loginScreen');
@@ -233,7 +291,14 @@ function buildDashboard(data) {
   const absent  = att.absent  || (total - present);
   const p       = att.percentage || pct(present, total);
 
-  document.getElementById('tbName').textContent = s.name         || '—';
+  let displayName = s.name || '—';
+  if (isCloudSynced) {
+    displayName += ' (Online Synced)';
+  } else if (appData.isOffline) {
+    displayName += ' (Offline Sync)';
+  }
+  
+  document.getElementById('tbName').textContent = displayName;
   document.getElementById('tbAdm').textContent  = s.admission_no || '—';
   
   if (s.name) {
@@ -360,14 +425,7 @@ async function filterDates() {
       if (!resp.ok) throw new Error('Network error');
       data = await resp.json();
     } catch(err) {
-      data = {
-        success: true,
-        records: [
-          { status: 'present', subject: 'Data Structures', faculty: 'Dr. Sharma', room: 'CS-201', code: 'DS101' },
-          { status: 'absent', subject: 'Machine Learning', faculty: 'Prof. Gupta', room: 'Lab-3', code: 'ML202' },
-          { status: 'present', subject: 'Software Engg', faculty: 'Dr. Singh', room: 'CS-104', code: 'SE303' }
-        ]
-      };
+      throw new Error('Failed to fetch records: Connection failed.');
     }
 
     if (!data.success || !data.records || !data.records.length) {

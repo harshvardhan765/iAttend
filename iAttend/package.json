@@ -2,7 +2,8 @@
   "dependencies": {
     "@capacitor/android": "^8.3.0",
     "@capacitor/cli": "^8.3.0",
-    "@capacitor/core": "^8.3.0"
+    "@capacitor/core": "^8.3.0",
+    "puppeteer": "^24.40.0"
   },
   "devDependencies": {
     "@capacitor/assets": "^3.0.5"

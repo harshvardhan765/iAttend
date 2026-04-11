@@ -4,9 +4,9 @@ const API_BASE = window.ENV?.API_BASE || (window.location.origin.includes('local
 
 const SUPABASE_URL = window.ENV?.SUPABASE_URL || 'YOUR_SUPABASE_URL';
 const SUPABASE_ANON_KEY = window.ENV?.SUPABASE_ANON_KEY || 'YOUR_SUPABASE_ANON_KEY';
-let supabase = null;
+let supabaseClient = null;
 if (window.supabase && SUPABASE_URL.startsWith('http')) {
-  supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 }
 
 let savedCreds = null;
@@ -158,9 +158,9 @@ async function doLogin() {
     appData    = data;
     
     // Sync to Cloud DB
-    if (supabase && SUPABASE_URL !== 'YOUR_SUPABASE_URL') {
+    if (supabaseClient && SUPABASE_URL !== 'YOUR_SUPABASE_URL') {
       try {
-        const { error } = await supabase.from('attendance_logs').upsert({
+        const { error } = await supabaseClient.from('attendance_logs').upsert({
           admission_no: savedCreds.admission_no,
           data: data,
           updated_at: new Date().toISOString()
@@ -190,8 +190,8 @@ window.addEventListener('DOMContentLoaded', async () => {
   if (sess) {
     try {
       savedCreds = JSON.parse(sess);
-      if (supabase && SUPABASE_URL !== 'YOUR_SUPABASE_URL') {
-        const { data, error } = await supabase
+      if (supabaseClient && SUPABASE_URL !== 'YOUR_SUPABASE_URL') {
+        const { data, error } = await supabaseClient
           .from('attendance_logs')
           .select('data')
           .eq('admission_no', savedCreds.admission_no)
@@ -246,8 +246,8 @@ async function doRefresh() {
       appData = data;
       
       // Update DB on Refresh (Sync)
-      if (supabase && SUPABASE_URL !== 'YOUR_SUPABASE_URL') {
-        const { error } = await supabase.from('attendance_logs').upsert({
+      if (supabaseClient && SUPABASE_URL !== 'YOUR_SUPABASE_URL') {
+        const { error } = await supabaseClient.from('attendance_logs').upsert({
           admission_no: savedCreds.admission_no,
           data: data,
           updated_at: new Date().toISOString()

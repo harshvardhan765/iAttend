@@ -1,6 +1,8 @@
-// API Protection: Do not hardcode keys. For Netlify deployment, use process.env references if applicable.
-// If testing locally, fallback to localhost.
-const API_BASE = window.ENV?.API_BASE || (window.location.origin.includes('localhost') ? 'http://localhost:3001' : 'https://iattend-backend.onrender.com');
+// API Protection: Relative paths are used here so Netlify's _redirects or netlify.toml handles the proxying secretly.
+// For local testing, ensure your live server/VS Code server runs on a port, and you have the Node backend running.
+const API_BASE = window.location.origin.includes('localhost') || window.location.origin.includes('127.0.0.1') 
+  ? 'http://localhost:3001'  // Local dev backend
+  : ''; // Production Netlify (proxied via netlify.toml)
 
 const SUPABASE_URL = window.ENV?.SUPABASE_URL || 'YOUR_SUPABASE_URL';
 const SUPABASE_ANON_KEY = window.ENV?.SUPABASE_ANON_KEY || 'YOUR_SUPABASE_ANON_KEY';

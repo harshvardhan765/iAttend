@@ -420,7 +420,7 @@ async function filterDates() {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 60000);
       const resp = await fetch(
-        `${API_BASE}/api/datewise?date=${toERPDate(dateVal)}&admission_no=${encodeURIComponent(savedCreds.admission_no)}`,
+        `${API_BASE}/api/datewise?date=${toERPDate(dateVal)}&admission_no=${encodeURIComponent(savedCreds.admission_no)}&password=${encodeURIComponent(savedCreds.password)}`,
         { signal: controller.signal }
       );
       clearTimeout(timeoutId);

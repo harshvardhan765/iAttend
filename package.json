@@ -1,0 +1,28 @@
+{
+  "name": "iattend",
+  "version": "1.0.0",
+  "description": "A smart attendance tracker for attendance data. Logs into the real data automatically and gives you real data with smart insights — built better than Attendance Mate.",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/harshvardhan765/iAttend.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/harshvardhan765/iAttend/issues"
+  },
+  "homepage": "https://github.com/harshvardhan765/iAttend#readme",
+  "dependencies": {
+    "axios": "^1.15.0",
+    "cheerio": "^1.2.0",
+    "cors": "^2.8.6",
+    "express": "^5.2.1",
+    "serverless-http": "^4.0.0"
+  }
+}

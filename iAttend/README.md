@@ -69,17 +69,20 @@ npm install
 ```
 
 **3. Start the backend server**
-```bash
-node server.js
-```
-You should see: `Server running on http://localhost:3001`
+* **Production mode:**
+  ```bash
+  npm start
+  ```
+* **Development mode (with auto-reload):**
+  ```bash
+  npm run dev
+  ```
 
-**4. Open the frontend files html,css,app.js**
-
-Open `frontend/index.html` in Chrome. That's it.
+**4. Open the application**
+Open your web browser and navigate to:
+👉 **[http://localhost:3001](http://localhost:3001)** (the backend server serves the frontend files automatically).
 
 **5. Login**
-
 Enter your Admission ID and Password. Your real attendance data will load.
 
 ---

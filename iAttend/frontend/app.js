@@ -1,7 +1,6 @@
-// API Protection: Relative paths are used here so Netlify's _redirects or netlify.toml handles the proxying secretly.
-// For local testing, ensure your live server/VS Code server runs on a port, and you have the Node backend running.
-const API_BASE = window.location.origin.includes('localhost') || window.location.origin.includes('127.0.0.1') 
-  ? 'http://localhost:3001'  // Local dev backend
+// API Protection: Resolve API base. Support local network IP testing on mobile.
+const API_BASE = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname.startsWith('192.168.') || window.location.hostname.startsWith('10.')
+  ? `${window.location.protocol}//${window.location.hostname}:3001`  // Local dev backend
   : ''; // Production Netlify (proxied via netlify.toml)
 
 const SUPABASE_URL = window.ENV?.SUPABASE_URL || 'YOUR_SUPABASE_URL';
@@ -14,6 +13,11 @@ if (window.supabase && SUPABASE_URL.startsWith('http')) {
 let savedCreds = null;
 let appData    = null;
 let isCloudSynced = false;
+let activeFetchController = null;
+let datewiseCache = {};
+let backgroundQueue = [];
+let isQueueRunning = false;
+let chartInstance = null;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function pct(p,t) { return t ? Math.round((p/t)*100) : 0; }
@@ -35,11 +39,14 @@ function showTab(name) {
 }
 function showErr(msg) {
   const e = document.getElementById('errMsg');
-  e.textContent = '⚠ ' + msg;
-  e.classList.add('show');
+  if (e) {
+    e.textContent = '⚠ ' + msg;
+    e.classList.add('show');
+  }
 }
 function hideErr() {
-  document.getElementById('errMsg').classList.remove('show');
+  const e = document.getElementById('errMsg');
+  if (e) e.classList.remove('show');
 }
 
 // ── PWA Install Banner ────────────────────────────────────────────────────────
@@ -48,36 +55,52 @@ let deferredPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   deferredPrompt = e;
-  document.getElementById('installBanner').classList.add('show');
+  const banner = document.getElementById('installBanner');
+  if (banner) banner.classList.add('show');
 });
 
-document.getElementById('installBtn').onclick = async () => {
-  if (!deferredPrompt) return;
-  deferredPrompt.prompt();
-  const { outcome } = await deferredPrompt.userChoice;
-  deferredPrompt = null;
-  document.getElementById('installBanner').classList.remove('show');
-};
+const installBtn = document.getElementById('installBtn');
+if (installBtn) {
+  installBtn.onclick = async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    const banner = document.getElementById('installBanner');
+    if (banner) banner.classList.remove('show');
+  };
+}
 
-document.getElementById('installDismiss').onclick = () => {
-  document.getElementById('installBanner').classList.remove('show');
-};
+const installDismiss = document.getElementById('installDismiss');
+if (installDismiss) {
+  installDismiss.onclick = () => {
+    const banner = document.getElementById('installBanner');
+    if (banner) banner.classList.remove('show');
+  };
+}
 
 window.addEventListener('appinstalled', () => {
-  document.getElementById('installBanner').classList.remove('show');
+  const banner = document.getElementById('installBanner');
+  if (banner) banner.classList.remove('show');
 });
 
 // ── Terms & Conditions ────────────────────────────────────────────────────────
 function showTnc() {
   const overlay = document.getElementById('tncOverlay');
-  overlay.classList.add('show');
-  document.getElementById('tncClose').onclick = () => {
-    overlay.classList.remove('show');
-  };
+  if (overlay) {
+    overlay.classList.add('show');
+    const closeBtn = document.getElementById('tncClose');
+    if (closeBtn) {
+      closeBtn.onclick = () => overlay.classList.remove('show');
+    }
+  }
 }
 
-document.getElementById('tncLink').onclick        = () => showTnc();
-document.getElementById('tncBtnSettings').onclick = () => showTnc();
+const tncLink = document.getElementById('tncLink');
+if (tncLink) tncLink.onclick = () => showTnc();
+
+const tncBtnSettings = document.getElementById('tncBtnSettings');
+if (tncBtnSettings) tncBtnSettings.onclick = () => showTnc();
 
 // ── Nav ───────────────────────────────────────────────────────────────────────
 document.querySelectorAll('.nav-tab, .m-nav-item').forEach(btn =>
@@ -98,28 +121,39 @@ const markReadBtn = document.getElementById('markReadBtn');
 
 if(notifBtn) {
   notifBtn.onclick = () => {
-    notifTray.classList.toggle('show');
+    if (notifTray) notifTray.classList.toggle('show');
   };
 }
 if(markReadBtn) {
   markReadBtn.onclick = () => {
-    notifTray.innerHTML = '<div style="padding:16px;color:var(--text-muted);text-align:center;font-size:12px;">No new alerts.</div>';
+    if (notifTray) {
+      notifTray.querySelector('.notif-body').innerHTML = '<div style="padding:16px;color:var(--text-muted);text-align:center;font-size:12px;">No new alerts.</div>';
+    }
     const dot = notifBtn.querySelector('div');
     if(dot) dot.style.display = 'none';
   };
 }
 
 // ── Password toggle ───────────────────────────────────────────────────────────
-document.getElementById('pwToggle').onclick = () => {
-  const i = document.getElementById('pwInput');
-  i.type = i.type === 'password' ? 'text' : 'password';
-};
+const pwToggle = document.getElementById('pwToggle');
+if (pwToggle) {
+  pwToggle.onclick = () => {
+    const i = document.getElementById('pwInput');
+    if (i) i.type = i.type === 'password' ? 'text' : 'password';
+  };
+}
 
 // ── Login ─────────────────────────────────────────────────────────────────────
-document.getElementById('loginBtn').onclick = doLogin;
-['admInput','pwInput'].forEach(id =>
-  document.getElementById(id).addEventListener('keydown', e => e.key === 'Enter' && doLogin())
-);
+const loginForm = document.getElementById('loginForm');
+if (loginForm) {
+  loginForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    doLogin();
+  });
+} else {
+  const loginBtn = document.getElementById('loginBtn');
+  if (loginBtn) loginBtn.onclick = doLogin;
+}
 
 async function doLogin() {
   const admission_no = document.getElementById('admInput').value.trim();
@@ -127,23 +161,28 @@ async function doLogin() {
   if (!admission_no || !password) { showErr('Enter Admission ID and Password.'); return; }
 
   const btn = document.getElementById('loginBtn');
-  btn.disabled    = true;
-  btn.textContent = 'Logging in...';
+  if (btn) {
+    btn.disabled    = true;
+    btn.textContent = 'Logging in...';
+  }
   setLoading(true, 'Fetching data, please wait...');
   hideErr();
 
   try {
     let data;
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 60000); // 60s timeout (Render takes up to 50s to wake up)
+      if (activeFetchController) activeFetchController.abort();
+      activeFetchController = new AbortController();
+      
+      const timeoutId = setTimeout(() => activeFetchController.abort(), 60000); // 60s timeout (Render takes up to 50s to wake up)
       const res = await fetch(`${API_BASE}/api/login`, {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ admission_no, password }),
-        signal:  controller.signal
+        signal:  activeFetchController.signal
       });
       clearTimeout(timeoutId);
+      activeFetchController = null;
       
       let resJson;
       try { resJson = await res.json(); } catch(e) {}
@@ -152,12 +191,19 @@ async function doLogin() {
       if (!resJson || !resJson.success) throw new Error(resJson?.error || 'Login failed.');
       data = resJson;
     } catch (err) {
-      throw new Error('Connection to backend failed. Make sure the Node server is running: ' + err.message);
+      if (err.name === 'AbortError') {
+        throw new Error('Connection timed out. Make sure the Node server is running.');
+      }
+      throw new Error(err.message);
     }
 
     savedCreds = { admission_no, password };
     localStorage.setItem('iAttendSession', JSON.stringify(savedCreds));
     appData    = data;
+    
+    // Clear any previous caches and load user's cache
+    const userCache = JSON.parse(localStorage.getItem('iAttend_datewise_' + admission_no) || '{}');
+    datewiseCache = userCache;
     
     // Sync to Cloud DB
     if (supabaseClient && SUPABASE_URL !== 'YOUR_SUPABASE_URL') {
@@ -176,12 +222,19 @@ async function doLogin() {
 
     const today = new Date().toISOString().split('T')[0];
     document.getElementById('dateFrom').value = today;
+    
+    // Initialize Calendar and background fetcher
+    renderCalendar();
+    queueMonthDates();
+    
     filterDates();
   } catch(e) {
     showErr(e.message);
   } finally {
-    btn.disabled    = false;
-    btn.textContent = 'Login';
+    if (btn) {
+      btn.disabled    = false;
+      btn.textContent = 'Sign Into System →';
+    }
     setLoading(false);
   }
 }
@@ -203,20 +256,30 @@ window.addEventListener('DOMContentLoaded', async () => {
            appData = data.data;
            appData.isOffline = true; // Local load flag
            isCloudSynced = true; // DB connected
+           
+           // Load cached datewise records
+           datewiseCache = JSON.parse(localStorage.getItem('iAttend_datewise_' + savedCreds.admission_no) || '{}');
+           
            buildDashboard(appData);
            showScreen('dashScreen');
+           
            const today = new Date().toISOString().split('T')[0];
            document.getElementById('dateFrom').value = today;
+           
+           renderCalendar();
+           queueMonthDates();
+           
            filterDates();
         } else {
            // Database missed, silently show login
            showScreen('loginScreen');
         }
       } else {
-        // Without DB integration, simply use API directly
-        document.getElementById('admInput').value = savedCreds.admission_no;
-        document.getElementById('pwInput').value = savedCreds.password;
-        doLogin(); 
+        // Without DB integration, simply pre-fill inputs directly but let user click submit manually
+        const admInput = document.getElementById('admInput');
+        const pwInput = document.getElementById('pwInput');
+        if (admInput) admInput.value = savedCreds.admission_no;
+        if (pwInput) pwInput.value = savedCreds.password;
       }
     } catch(e) { console.warn(e); }
   }
@@ -229,21 +292,26 @@ async function doRefresh() {
   try {
     let data;
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 60000);
+      if (activeFetchController) activeFetchController.abort();
+      activeFetchController = new AbortController();
+      
+      const timeoutId = setTimeout(() => activeFetchController.abort(), 60000);
       const res  = await fetch(`${API_BASE}/api/login`, {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify(savedCreds),
-        signal:  controller.signal
+        signal:  activeFetchController.signal
       });
       clearTimeout(timeoutId);
+      activeFetchController = null;
+      
       if (!res.ok) throw new Error('Network error');
       data = await res.json();
     } catch(err) {
       console.error('[REFRESH ERROR]', err.message);
       throw new Error('Could not refresh data: Connection failed.');
     }
+    
     if (data.success) {
       appData = data;
       
@@ -260,6 +328,10 @@ async function doRefresh() {
       buildDashboard(data);
       const today = new Date().toISOString().split('T')[0];
       document.getElementById('dateFrom').value = today;
+      
+      renderCalendar();
+      queueMonthDates();
+      
       filterDates();
     } else {
       console.warn('[REFRESH]', data.error);
@@ -274,15 +346,103 @@ document.getElementById('refreshBtn').onclick  = doRefresh;
 document.getElementById('refreshBtnS').onclick = doRefresh;
 
 // ── Logout ────────────────────────────────────────────────────────────────────
-document.getElementById('logoutBtn').onclick = () => {
+function purgeAppState() {
+  if (activeFetchController) {
+    activeFetchController.abort();
+    activeFetchController = null;
+  }
+  
+  // Reset Queue
+  backgroundQueue = [];
+  isQueueRunning = false;
+  
   savedCreds = null;
-  appData    = null;
+  appData = null;
   isCloudSynced = false;
+  datewiseCache = {};
+  
   localStorage.removeItem('iAttendSession');
-  document.getElementById('admInput').value = '';
-  document.getElementById('pwInput').value  = '';
+  
+  if (chartInstance) {
+    chartInstance.destroy();
+    chartInstance = null;
+  }
+  
+  // Clear Login Inputs
+  const admInput = document.getElementById('admInput');
+  const pwInput = document.getElementById('pwInput');
+  if (admInput) admInput.value = '';
+  if (pwInput) pwInput.value = '';
+  
+  // Reset DOM Text Elements
+  const safeSetText = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+  
+  safeSetText('tbName', 'Executive Dashboard');
+  safeSetText('tbAdm', '');
+  safeSetText('tbNameShort', '—');
+  safeSetText('ringPct', '0%');
+  const ringPct = document.getElementById('ringPct');
+  if (ringPct) ringPct.style.color = '#fff';
+  
+  const ring = document.getElementById('ringFill');
+  if (ring) {
+    ring.style.stroke = '#ccc';
+    ring.style.strokeDashoffset = 207.3;
+  }
+  
+  safeSetText('stTotal', '0');
+  safeSetText('stPresent', '0');
+  safeSetText('stAbsent', '0');
+  
+  const badge = document.getElementById('statusBadge');
+  if (badge) {
+    badge.textContent = 'Inactive';
+    badge.className = 'status-txt';
+  }
+  safeSetText('erpLabel', 'Updating');
+  safeSetText('alertBox', '');
+  safeSetText('icBunks', '0');
+  safeSetText('icNeed75', '0');
+  safeSetText('icNeed90', '0');
+  
+  safeSetText('siName', '—');
+  safeSetText('siAdm', '—');
+  safeSetText('siCourse', '—');
+  safeSetText('siSem', '—');
+  safeSetText('siSec', '—');
+  safeSetText('lastSync', 'Last Synced: —');
+  
+  const timetable = document.getElementById('timetableList');
+  if (timetable) timetable.innerHTML = '';
+  
+  const dateList = document.getElementById('dateList');
+  if (dateList) dateList.innerHTML = '';
+  
+  safeSetText('dsTotal', '0');
+  safeSetText('dsPresent', '0');
+  safeSetText('dsAbsent', '0');
+  safeSetText('dsPct', '0%');
+  
+  // Clear calendar cells
+  const grid = document.getElementById('calendarGrid');
+  if (grid) {
+    grid.querySelectorAll('.cal-cell').forEach(el => el.remove());
+  }
+}
+
+function triggerLogout() {
+  purgeAppState();
   showScreen('loginScreen');
-};
+}
+
+const logoutBtn = document.getElementById('logoutBtn');
+if (logoutBtn) logoutBtn.onclick = triggerLogout;
+
+const logoutBtnSettings = document.getElementById('logoutBtnSettings');
+if (logoutBtnSettings) logoutBtnSettings.onclick = triggerLogout;
 
 // ── Build Dashboard ───────────────────────────────────────────────────────────
 function buildDashboard(data) {
@@ -313,10 +473,13 @@ function buildDashboard(data) {
   const circ  = 207.3;
   const color = colorForPct(p);
   const ring  = document.getElementById('ringFill');
-  ring.style.stroke = color;
-  setTimeout(() => {
-    ring.style.strokeDashoffset = circ - (circ * Math.min(p, 100) / 100);
-  }, 150);
+  if (ring) {
+    ring.style.stroke = color;
+    setTimeout(() => {
+      ring.style.strokeDashoffset = circ - (circ * Math.min(p, 100) / 100);
+    }, 150);
+  }
+  
   document.getElementById('ringPct').textContent  = p + '%';
   document.getElementById('ringPct').style.color  = color;
   document.getElementById('stTotal').textContent   = total;
@@ -324,20 +487,24 @@ function buildDashboard(data) {
   document.getElementById('stAbsent').textContent  = absent;
 
   const badge = document.getElementById('statusBadge');
-  if (p >= 75)      { badge.textContent = '✓ SAFE';     badge.className = 'badge badge-safe'; }
-  else if (p >= 60) { badge.textContent = '⚠ AT RISK';  badge.className = 'badge badge-risk'; }
-  else              { badge.textContent = '✕ CRITICAL'; badge.className = 'badge badge-critical'; }
+  if (badge) {
+    if (p >= 75)      { badge.textContent = '✓ SAFE';     badge.className = 'status-txt'; badge.style.color = 'var(--green)'; }
+    else if (p >= 60) { badge.textContent = '⚠ AT RISK';  badge.className = 'status-txt'; badge.style.color = 'var(--yellow)'; }
+    else              { badge.textContent = '✕ CRITICAL'; badge.className = 'status-txt'; badge.style.color = 'var(--red)'; }
+  }
   document.getElementById('erpLabel').textContent = att.label || '';
 
   const bunks  = p >= 75 ? Math.max(0, Math.floor(present / 0.75 - total)) : 0;
   const need75 = p < 75  ? Math.ceil((0.75 * total - present) / 0.25) : 0;
   const al     = document.getElementById('alertBox');
 
-  if      (p >= 85) al.textContent = `Great! You can skip ${bunks} more class${bunks!==1?'es':''} and stay above 75%.`;
-  else if (p >= 75) al.textContent = `Safe zone. You have ${bunks} safe bunk${bunks!==1?'s':''} remaining.`;
-  else if (p >= 60) al.textContent = `Caution! Attend ${need75} more class${need75!==1?'es':''} to reach 75%.`;
-  else              al.textContent = `Critical! You need ${need75} consecutive classes to reach 75%.`;
-  al.style.borderLeftColor = color;
+  if (al) {
+    if      (p >= 85) al.textContent = `Great! You can skip ${bunks} more class${bunks!==1?'es':''} and stay above 75%.`;
+    else if (p >= 75) al.textContent = `Safe zone. You have ${bunks} safe bunk${bunks!==1?'s':''} remaining.`;
+    else if (p >= 60) al.textContent = `Caution! Attend ${need75} more class${need75!==1?'es':''} to reach 75%.`;
+    else              al.textContent = `Critical! You need ${need75} consecutive classes to reach 75%.`;
+    al.style.borderLeftColor = color;
+  }
 
   const need60 = p < 60 ? Math.ceil((0.60 * total - present) / 0.40) : 0;
 
@@ -368,29 +535,44 @@ function buildDashboard(data) {
 
 // ── Scenario Simulator ────────────────────────────────────────────────────────
 function initSim(total, present, curPct) {
-  document.getElementById('simCur').textContent = curPct + '%';
-  document.getElementById('simCur').style.color = colorForPct(curPct);
+  const simCur = document.getElementById('simCur');
+  if (simCur) {
+    simCur.textContent = curPct + '%';
+    simCur.style.color = colorForPct(curPct);
+  }
 
   function update() {
-    const att = parseInt(document.getElementById('simAtt').value);
-    const tot = parseInt(document.getElementById('simTot').value);
-    document.getElementById('simAtt').max = tot;
+    const simAtt = document.getElementById('simAtt');
+    const simTot = document.getElementById('simTot');
+    if (!simAtt || !simTot) return;
+    
+    const att = parseInt(simAtt.value);
+    const tot = parseInt(simTot.value);
+    simAtt.max = tot;
     const ca = Math.min(att, tot);
-    document.getElementById('simAttVal').textContent = ca;
-    document.getElementById('simTotVal').textContent = tot;
+    
+    const attVal = document.getElementById('simAttVal');
+    const totVal = document.getElementById('simTotVal');
+    if (attVal) attVal.textContent = ca;
+    if (totVal) totVal.textContent = tot;
+    
     const nt = total + tot;
     const ia = nt ? Math.round(((present + ca) / nt) * 100) : 0;
     const ib = nt ? Math.round((present / nt) * 100)         : 0;
-    document.getElementById('simIfAtt').textContent  = ia + '%';
-    document.getElementById('simIfAtt').style.color  = colorForPct(ia);
-    document.getElementById('simIfBunk').textContent = ib + '%';
-    document.getElementById('simIfBunk').style.color = colorForPct(ib);
-    document.getElementById('simLive').textContent   = ia + '%';
-    document.getElementById('simLive').style.color   = colorForPct(ia);
+    
+    const ifAtt = document.getElementById('simIfAtt');
+    const ifBunk = document.getElementById('simIfBunk');
+    const live = document.getElementById('simLive');
+    
+    if (ifAtt) { ifAtt.textContent  = ia + '%'; ifAtt.style.color  = colorForPct(ia); }
+    if (ifBunk) { ifBunk.textContent = ib + '%'; ifBunk.style.color = colorForPct(ib); }
+    if (live) { live.textContent   = ia + '%'; live.style.color   = colorForPct(ia); }
   }
 
-  document.getElementById('simAtt').oninput = update;
-  document.getElementById('simTot').oninput = update;
+  const simAtt = document.getElementById('simAtt');
+  const simTot = document.getElementById('simTot');
+  if (simAtt) simAtt.oninput = update;
+  if (simTot) simTot.oninput = update;
   update();
 }
 
@@ -403,7 +585,8 @@ function toDisplayDate(iso) {
 }
 
 // ── Date-wise Attendance ──────────────────────────────────────────────────────
-document.getElementById('filterBtn').addEventListener('click', filterDates);
+const filterBtn = document.getElementById('filterBtn');
+if (filterBtn) filterBtn.addEventListener('click', filterDates);
 
 async function filterDates() {
   const dateVal = document.getElementById('dateFrom').value;
@@ -411,65 +594,259 @@ async function filterDates() {
   if (!savedCreds) return;
 
   const list = document.getElementById('dateList');
+  if (!list) return;
+  
   list.innerHTML = '<div class="ds-note">Fetching data...</div>';
   document.getElementById('dateSummary').style.display = 'none';
+
+  const erpDate = toERPDate(dateVal);
+  
+  // Highlight in calendar
+  const grid = document.getElementById('calendarGrid');
+  if (grid) {
+    grid.querySelectorAll('.cal-cell').forEach(c => {
+      if (c.dataset.date === erpDate) {
+        c.classList.add('selected');
+      } else {
+        c.classList.remove('selected');
+      }
+    });
+  }
+
+  // Check cache first
+  if (datewiseCache[erpDate]) {
+    renderDatewiseRecords(dateVal, datewiseCache[erpDate]);
+    return;
+  }
 
   try {
     let data;
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 60000);
+      if (activeFetchController) activeFetchController.abort();
+      activeFetchController = new AbortController();
+      
+      const timeoutId = setTimeout(() => activeFetchController.abort(), 60000);
       const resp = await fetch(
-        `${API_BASE}/api/datewise?date=${toERPDate(dateVal)}&admission_no=${encodeURIComponent(savedCreds.admission_no)}&password=${encodeURIComponent(savedCreds.password)}`,
-        { signal: controller.signal }
+        `${API_BASE}/api/datewise?date=${erpDate}&admission_no=${encodeURIComponent(savedCreds.admission_no)}&password=${encodeURIComponent(savedCreds.password)}`,
+        { signal: activeFetchController.signal }
       );
       clearTimeout(timeoutId);
+      activeFetchController = null;
+      
       if (!resp.ok) throw new Error('Network error');
       data = await resp.json();
     } catch(err) {
+      if (err.name === 'AbortError') return; // ignored abort
       throw new Error('Failed to fetch records: Connection failed.');
     }
 
-    if (!data.success || !data.records || !data.records.length) {
+    if (data.success && data.records) {
+      datewiseCache[erpDate] = data.records;
+      localStorage.setItem('iAttend_datewise_' + savedCreds.admission_no, JSON.stringify(datewiseCache));
+      renderDatewiseRecords(dateVal, data.records);
+      
+      // Update calendar cell indicators too
+      updateCalendarDayCell(erpDate, data.records);
+    } else {
       list.innerHTML = '<div class="ds-note">No classes found for ' + toDisplayDate(dateVal) + '</div>';
-      return;
     }
-
-    const records  = data.records;
-    const p        = records.filter(r => r.status === 'present').length;
-    const a        = records.filter(r => r.status === 'absent').length;
-    const eligible = p + a;
-    const pv       = eligible > 0 ? Math.round((p / eligible) * 100) : 0;
-
-    document.getElementById('dateSummary').style.display = 'flex';
-    document.getElementById('dsTotal').textContent   = records.length;
-    document.getElementById('dsPresent').textContent = p;
-    document.getElementById('dsAbsent').textContent  = a;
-    document.getElementById('dsPct').textContent     = eligible > 0 ? pv + '%' : '—';
-    document.getElementById('dsPct').style.color     = eligible > 0 ? colorForPct(pv) : 'var(--muted)';
-
-    list.innerHTML =
-      `<div class="date-header">${toDisplayDate(dateVal)}</div>` +
-      records.map(r => {
-        const pillCls = r.status === 'present' ? 'ds-present' : r.status === 'absent' ? 'ds-absent' : 'ds-pending';
-        const pillTxt = r.status === 'present' ? 'Present'    : r.status === 'absent' ? 'Absent'    : (r.attendence || 'Not Taken');
-        return `<div class="date-item">
-          <div class="date-left">
-            <div class="date-day">${r.subject || '—'}</div>
-            <div class="date-subj">${r.faculty || ''}${r.room ? ' · Room ' + r.room : ''}</div>
-            ${r.code ? `<div class="date-subj" style="color:var(--accent);font-size:10px">${r.code}</div>` : ''}
-          </div>
-          <div class="date-status ${pillCls}">${pillTxt}</div>
-        </div>`;
-      }).join('');
-
   } catch(e) {
     list.innerHTML = '<div class="ds-note">Error: ' + e.message + '</div>';
   }
 }
 
+function renderDatewiseRecords(dateVal, records) {
+  const list = document.getElementById('dateList');
+  if (!list) return;
+  
+  if (!records || !records.length) {
+    list.innerHTML = '<div class="ds-note">No classes found for ' + toDisplayDate(dateVal) + '</div>';
+    return;
+  }
+
+  const p        = records.filter(r => r.status === 'present').length;
+  const a        = records.filter(r => r.status === 'absent').length;
+  const eligible = p + a;
+  const pv       = eligible > 0 ? Math.round((p / eligible) * 100) : 0;
+
+  document.getElementById('dateSummary').style.display = 'flex';
+  document.getElementById('dsTotal').textContent   = records.length;
+  document.getElementById('dsPresent').textContent = p;
+  document.getElementById('dsAbsent').textContent  = a;
+  document.getElementById('dsPct').textContent     = eligible > 0 ? pv + '%' : '—';
+  document.getElementById('dsPct').style.color     = eligible > 0 ? colorForPct(pv) : 'var(--muted)';
+
+  list.innerHTML =
+    `<div class="date-header">${toDisplayDate(dateVal)}</div>` +
+    records.map(r => {
+      const pillCls = r.status === 'present' ? 'ds-present' : r.status === 'absent' ? 'ds-absent' : 'ds-pending';
+      const pillTxt = r.status === 'present' ? 'Present'    : r.status === 'absent' ? 'Absent'    : (r.attendence || 'Not Taken');
+      return `<div class="date-item">
+        <div class="date-left">
+          <div class="date-day">${r.subject || '—'}</div>
+          <div class="date-subj">${r.faculty || ''}${r.room ? ' · Room ' + r.room : ''}</div>
+          ${r.code ? `<div class="date-subj" style="color:var(--accent);font-size:10px">${r.code}</div>` : ''}
+        </div>
+        <div class="date-status ${pillCls}">${pillTxt}</div>
+      </div>`;
+    }).join('');
+}
+
+// ── Dynamic Calendar Rendering & Fetch Queue ──────────────────────────────────
+function getDaysInMonth(year, month) {
+  return new Date(year, month + 1, 0).getDate();
+}
+
+function renderCalendar() {
+  const grid = document.getElementById('calendarGrid');
+  if (!grid) return;
+  
+  // Remove existing cells
+  grid.querySelectorAll('.cal-cell').forEach(el => el.remove());
+  
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  
+  const firstDay = new Date(year, month, 1);
+  const firstDayIndex = (firstDay.getDay() + 6) % 7; // Mon=0 ... Sun=6
+  const totalDays = getDaysInMonth(year, month);
+  
+  // Spacer cells for weekday padding
+  for (let i = 0; i < firstDayIndex; i++) {
+    const spacer = document.createElement('div');
+    spacer.className = 'cal-cell spacer';
+    spacer.style.visibility = 'hidden';
+    grid.appendChild(spacer);
+  }
+  
+  const todayDateStr = fmtDateERP(now);
+  
+  for (let day = 1; day <= totalDays; day++) {
+    const cellDate = new Date(year, month, day);
+    const dateStr = fmtDateERP(cellDate);
+    
+    const cell = document.createElement('div');
+    cell.className = 'cal-cell';
+    cell.dataset.date = dateStr;
+    
+    if (dateStr === todayDateStr) {
+      cell.classList.add('today');
+    }
+    
+    const dateLabel = document.createElement('span');
+    dateLabel.className = 'cal-date';
+    dateLabel.textContent = day;
+    cell.appendChild(dateLabel);
+    
+    const dotsContainer = document.createElement('div');
+    dotsContainer.className = 'cal-dots';
+    cell.appendChild(dotsContainer);
+    
+    // Render cached dots
+    const records = datewiseCache[dateStr];
+    if (records && Array.isArray(records)) {
+      records.forEach(r => {
+        const dot = document.createElement('span');
+        dot.className = 'dot ' + (r.status === 'present' ? 'present' : r.status === 'absent' ? 'absent' : '');
+        dotsContainer.appendChild(dot);
+      });
+    }
+    
+    cell.onclick = () => {
+      grid.querySelectorAll('.cal-cell').forEach(c => c.classList.remove('selected'));
+      cell.classList.add('selected');
+      
+      const isoDate = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      document.getElementById('dateFrom').value = isoDate;
+      filterDates();
+    };
+    
+    grid.appendChild(cell);
+  }
+}
+
+function updateCalendarDayCell(dateStr, records) {
+  const grid = document.getElementById('calendarGrid');
+  if (!grid) return;
+  
+  const cells = grid.querySelectorAll('.cal-cell');
+  cells.forEach(cell => {
+    if (cell.dataset.date === dateStr) {
+      const dotsContainer = cell.querySelector('.cal-dots');
+      if (dotsContainer) {
+        dotsContainer.innerHTML = '';
+        records.forEach(r => {
+          const dot = document.createElement('span');
+          dot.className = 'dot ' + (r.status === 'present' ? 'present' : r.status === 'absent' ? 'absent' : '');
+          dotsContainer.appendChild(dot);
+        });
+      }
+    }
+  });
+}
+
+function queueMonthDates() {
+  if (!savedCreds) return;
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const todayDay = now.getDate();
+  
+  backgroundQueue = [];
+  
+  for (let d = 1; d <= todayDay; d++) {
+    const cellDate = new Date(year, month, d);
+    if (cellDate.getDay() === 0) continue; // Skip Sunday
+    
+    const dateStr = fmtDateERP(cellDate);
+    if (!datewiseCache[dateStr]) {
+      backgroundQueue.push(dateStr);
+    }
+  }
+  
+  processBackgroundQueue();
+}
+
+async function processBackgroundQueue() {
+  if (isQueueRunning || backgroundQueue.length === 0 || !savedCreds) return;
+  isQueueRunning = true;
+  
+  const CONCURRENCY = 3;
+  const worker = async () => {
+    while (backgroundQueue.length > 0 && savedCreds) {
+      const dateStr = backgroundQueue.shift();
+      if (datewiseCache[dateStr]) continue;
+      
+      try {
+        const resp = await fetch(
+          `${API_BASE}/api/datewise?date=${dateStr}&admission_no=${encodeURIComponent(savedCreds.admission_no)}&password=${encodeURIComponent(savedCreds.password)}`
+        );
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data.success && data.records) {
+            datewiseCache[dateStr] = data.records;
+            localStorage.setItem('iAttend_datewise_' + savedCreds.admission_no, JSON.stringify(datewiseCache));
+            updateCalendarDayCell(dateStr, data.records);
+          }
+        }
+      } catch(e) {
+        console.warn(`[BACKGROUND FETCH FAILED] for ${dateStr}:`, e.message);
+      }
+      
+      // Brief sleep between fetches inside each concurrent worker channel
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+  };
+  
+  // Start parallel workers
+  const workers = Array(CONCURRENCY).fill(null).map(() => worker());
+  await Promise.all(workers);
+  
+  isQueueRunning = false;
+}
+
 // ── IMS UI New Features ───────────────────────────────────────────────────────
-let chartInstance = null;
 function initNewFeatures() {
   // 1. Timetable 
   const tt = document.getElementById('timetableList');
@@ -548,7 +925,6 @@ function initNewFeatures() {
       }
     });
   }
-
 }
 
 // ── Developer Portal Logic ────────────────────────────────────────────────────
@@ -588,9 +964,6 @@ if(devLoginBtn) {
 if(devCancelBtn) devCancelBtn.onclick = () => devOverlay.classList.remove('show');
 if(devExitBtn)   devExitBtn.onclick   = () => devOverlay.classList.remove('show');
 
-// ── Extra Tools Logic ─────────────────────────────────────────────────────────
-// Shift planner and Analytics have been removed for a cleaner interface.
-
 // ── PDF Export Logic ──────────────────────────────────────────────────────────
 const exportPdfBtn = document.getElementById('exportPdfBtn');
 if(exportPdfBtn) {
@@ -612,7 +985,6 @@ if(exportPdfBtn) {
         doc.text(`Employee Name: ${appData?.student?.name || 'Unknown'}`, 20, 30);
         doc.text(`Export Date: ${new Date().toLocaleString()}`, 20, 40);
 
-        // Grab mocked records from current UI state
         const records = document.querySelectorAll('.date-item');
         if(records.length === 0) {
             doc.text("No records found for the selected date.", 20, 50);
@@ -623,7 +995,6 @@ if(exportPdfBtn) {
                 const status   = r.querySelector('.date-status')?.textContent || 'N/A';
                 doc.text(`${idx+1}. ${subjName} - Status: ${status}`, 20, yPos);
                 yPos += 10;
-                // Add page break if running out of space
                 if (yPos > 280) {
                   doc.addPage();
                   yPos = 20;
@@ -631,7 +1002,6 @@ if(exportPdfBtn) {
             });
         }
 
-        // Mobile fallback strategy
         const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
         if(isIOS) {
           window.open(doc.output('bloburl'), '_blank');

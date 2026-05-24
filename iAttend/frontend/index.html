@@ -68,27 +68,29 @@
         
         <div class="err" id="errMsg"></div>
         
-        <div class="fieldset">
-          <label>ADMISSION ID</label>
-          <input type="text" id="admInput" placeholder="ENT-992-001" autocomplete="off" autocapitalize="characters">
-        </div>
-        
-        <div class="fieldset">
-          <label>PASSWORD</label>
-          <div class="pw-wrap">
-            <input type="password" id="pwInput" placeholder="••••••••••••">
-            <button type="button" class="pw-toggle" id="pwToggle" style="display:none">👁️</button>
+        <form id="loginForm" onsubmit="event.preventDefault();">
+          <div class="fieldset">
+            <label>ADMISSION ID</label>
+            <input type="text" id="admInput" placeholder="ENT-992-001" autocomplete="off" autocapitalize="characters">
           </div>
-        </div>
-        
-        <div class="login-options">
-          <label class="checkbox-lbl">
-            <input type="checkbox" checked> Biometric Unlock
-          </label>
-          <a href="#" class="forgot-link">Forgot?</a>
-        </div>
-        
-        <button class="btn-primary" id="loginBtn">Sign Into System →</button>
+          
+          <div class="fieldset">
+            <label>PASSWORD</label>
+            <div class="pw-wrap">
+              <input type="password" id="pwInput" placeholder="••••••••••••">
+              <button type="button" class="pw-toggle" id="pwToggle" style="display:none">👁️</button>
+            </div>
+          </div>
+          
+          <div class="login-options">
+            <label class="checkbox-lbl">
+              <input type="checkbox" checked> Biometric Unlock
+            </label>
+            <a href="#" class="forgot-link">Forgot?</a>
+          </div>
+          
+          <button type="submit" class="btn-primary" id="loginBtn">Sign Into System →</button>
+        </form>
         
         <div style="text-align:center;margin-top:20px;">
           <a href="#" id="tncLink" style="font-size:11px;color:var(--text-muted);text-decoration:none;">View Compliance Policy</a>
@@ -320,7 +322,19 @@
                 <button class="btn-primary" id="filterBtn" style="width:auto;padding:0 24px;">Filter</button>
               </div>
 
-              <!-- Calendar section removed as requested -->
+              <!-- Calendar grid container -->
+              <div class="calendar-container" style="margin-bottom:24px;">
+                <div class="calendar-grid" id="calendarGrid">
+                  <div class="cal-day-head">Mon</div>
+                  <div class="cal-day-head">Tue</div>
+                  <div class="cal-day-head">Wed</div>
+                  <div class="cal-day-head">Thu</div>
+                  <div class="cal-day-head">Fri</div>
+                  <div class="cal-day-head">Sat</div>
+                  <div class="cal-day-head">Sun</div>
+                  <!-- Dynamic days injected by JS -->
+                </div>
+              </div>
               
               <div class="dash-grid-top" id="dateSummary" style="margin-bottom:24px;">
                 <div class="d-card highlight">
@@ -401,7 +415,10 @@
                      <div id="lastSync">Last Synced: —</div>
                      <div id="versionText" style="cursor: pointer;">Version: 2.0.0 (Anti-Gravity Build)</div>
                    </div>
-                   <button class="btn-outline" id="tncBtnSettings" style="margin-top:16px;">View Policy</button>
+                    <div style="display:flex; gap:12px; margin-top:16px;">
+                      <button class="btn-outline" id="tncBtnSettings">View Policy</button>
+                      <button class="btn-primary" id="logoutBtnSettings" style="background:var(--red); width:auto; padding:10px 20px;">Sign Out</button>
+                    </div>
                 </div>
               </div>
             </div>

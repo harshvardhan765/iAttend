@@ -120,8 +120,13 @@ router.post('/login', async (req, res) => {
   const t0 = Date.now();
 
   try {
-    const cookies = await doLogin(admission_no, password);
-    saveSession(admission_no, cookies);
+    let cookies = getSession(admission_no);
+    if (!cookies) {
+      cookies = await doLogin(admission_no, password);
+      saveSession(admission_no, cookies);
+    } else {
+      console.log('[LOGIN] Reusing cached active session for:', admission_no);
+    }
 
     const todayERP = fmtDateERP(new Date());
 

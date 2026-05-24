@@ -37,7 +37,7 @@ function rateLimit(req, res, next) {
       rateLimits[ip] = { count: 1, start: now };
     } else {
       rateLimits[ip].count++;
-      if (rateLimits[ip].count > 20)
+      if (rateLimits[ip].count > 100)
         return res.status(429).json({ error: 'Too many requests. Please wait a minute.' });
     }
   }
@@ -166,8 +166,13 @@ app.post('/api/login', async (req, res) => {
   const t0 = Date.now();
 
   try {
-    const cookies = await doLogin(admission_no, password);
-    saveSession(admission_no, cookies);
+    let cookies = getSession(admission_no);
+    if (!cookies) {
+      cookies = await doLogin(admission_no, password);
+      saveSession(admission_no, cookies);
+    } else {
+      console.log('[LOGIN] Reusing cached active session for:', admission_no);
+    }
 
     const todayERP = fmtDateERP(new Date());
 

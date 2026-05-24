@@ -71,8 +71,8 @@ body { background: var(--bg-main); color: var(--text-main); font-size: 14px; min
 /* ERRORS & LOADING */
 .err { background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); color: var(--red); padding: 12px; border-radius: 6px; font-size: 13px; margin-bottom: 20px; display: none; }
 .err.show { display: block; }
-.loading-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 9999; flex-direction: column; align-items: center; justify-content: center; gap: 16px; backdrop-filter: blur(4px); }
-.loading-overlay.show { display: flex; }
+.loading-overlay { display: flex; opacity: 0; pointer-events: none; position: fixed; inset: 0; background: rgba(11, 14, 20, 0.85); z-index: 9999; flex-direction: column; align-items: center; justify-content: center; gap: 16px; backdrop-filter: blur(8px); transition: opacity 0.3s ease; }
+.loading-overlay.show { opacity: 1; pointer-events: auto; }
 .spinner { width: 40px; height: 40px; border: 3px solid rgba(255,255,255,0.1); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -262,6 +262,12 @@ body { background: var(--bg-main); color: var(--text-main); font-size: 14px; min
   .login-left { display: none; }
   #loginScreen { flex-direction: column; }
   .login-box { max-width: 100%; }
+
+  /* Calendar adjustments on mobile */
+  .cal-cell { padding: 6px; border-radius: 8px; }
+  .cal-date { font-size: 12px; }
+  .cal-dots { bottom: 4px; right: 4px; gap: 2px; }
+  .dot { width: 4px; height: 4px; }
 }
 
 /* --- DEVELOPER PORTAL OVERLAY --- */
